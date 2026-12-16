@@ -1,0 +1,83 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#073b4c"><link rel="manifest" href="manifest.json"><title>Paani Khata</title><style>
+:root{color-scheme:light;--bg:#eaf4f5;--card:#fff;--ink:#062f3d;--mute:#527580;--aq:#087e8b;--deep:#073b4c;--red:#b3362d;--grn:#14764a}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#041a22;--card:#0b2c38;--ink:#e8f7f8;--mute:#93b6bf;--aq:#18909d;--deep:#0a4a5e;--red:#ff8a7e;--grn:#5fd79d}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,sans-serif;padding:0 14px 100px;max-width:560px;margin:auto}
+[dir=rtl] body{font-family:'Noto Nastaliq Urdu',serif;line-height:2}
+.hero{background:var(--deep);color:#fff;margin:0 -14px 14px;padding:calc(18px + env(safe-area-inset-top)) 20px 34px;border-radius:0 0 50% 50%/0 0 28px 28px;display:flex;justify-content:space-between}
+.hero b{display:block;font-size:46px;font-variant-numeric:tabular-nums}
+.card{background:var(--card);border-radius:20px;padding:14px;margin-bottom:10px}.row{display:flex;justify-content:space-between;align-items:center;gap:8px}.big{font-size:24px;font-weight:800}small{color:var(--mute)}
+button,input,select{font:inherit;border:0;border-radius:14px;min-height:48px;padding:8px 14px}button{background:var(--aq);color:#fff;font-weight:700;transition:transform .1s}button:active{transform:scale(.92)}.alt{background:var(--bg);color:var(--ink)}
+input,select{width:100%;background:var(--bg);color:var(--ink);margin:4px 0 10px}
+.q{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin-top:10px}.q button{font-size:22px;border-radius:50% 50% 50% 50%/62% 62% 40% 40%;min-height:54px;padding:0}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);padding:8px 8px calc(8px + env(safe-area-inset-bottom));gap:6px}nav button{flex:1;background:none;color:var(--mute)}nav .on{background:var(--deep);color:#fff}
+#toast{position:fixed;bottom:80px;left:10px;right:10px;max-width:540px;margin:auto;background:var(--deep);color:#fff;padding:12px;border-radius:20px;animation:up .2s}#toast div{display:flex;gap:6px;margin-top:8px}#toast button{flex:1}
+dialog{border:0;border-radius:22px;background:var(--card);color:var(--ink);width:92%;max-width:440px;animation:up .2s}dialog button{width:100%;margin-top:8px}
+@keyframes up{from{transform:translateY(30px);opacity:0}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+.red{color:var(--red)}.grn{color:var(--grn)}[hidden]{display:none}
+</style></head><body><main id="m"></main><div id="toast" hidden></div><dialog id="dlg"></dialog><nav id="nav"></nav><script>
+const PUB={"key_ops":["verify"],"ext":true,"kty":"EC","x":"2eoHHI9atLQ6jkke5gXM9xYWSG9YGLIom4cqIpYFB5M","y":"Wtmymp02gegLWYjVOlZ5IAeu1pKd6HbqYY32syIUXZk","crv":"P-256"};
+const $=s=>document.querySelector(s),KEY='pk1';
+let db=JSON.parse(localStorage[KEY]||'null')||{c:[],e:[],x:[],subs:[],pin:'',lang:'en'};
+let lic=JSON.parse(localStorage.pkl||'null')||{id:Math.random().toString(36).slice(2,8).toUpperCase(),start:Date.now(),exp:0,plan:'Trial',seen:0};
+let tab=0,cur=null,open=false,period='d',tt;
+const L=(a,b)=>db.lang=='ur'?b:a,uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),rs=n=>'Rs. '+Math.round(n).toLocaleString('en');
+const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0),bill=e=>e.t=='d'?e.q*e.r:0,paid=e=>e.t=='p'?e.a:0;
+const save=()=>{localStorage[KEY]=JSON.stringify(db);localStorage.pkl=JSON.stringify(lic)};
+const of=id=>db.e.filter(e=>e.c==id),due=id=>sum(of(id),e=>bill(e)-paid(e));
+const bal=n=>n>0?`<b class="red">${L('Owes','ادھار')} ${rs(n)}</b>`:n<0?`<b class="grn">${L('Advance','ایڈوانس')} ${rs(-n)}</b>`:`<b class="grn">${L('Clear','حساب صاف')}</b>`;
+const btn=(t,f,c='')=>`<button class="${c}" onclick="${f}">${t}</button>`;
+const line=(a,b)=>`<div class="row"><span>${a}</span><b>${b}</b></div>`;
+const hero=(a,v,b,w)=>`<div class="hero"><div>${a}<b>${v}</b></div><div>${b}<b>${w}</b></div></div>`;
+const trialEnd=()=>lic.start+7*864e5,now=()=>Math.max(Date.now(),lic.seen),active=()=>now()<(lic.exp||trialEnd());
+
+function form(title,fields,ok,del){const d=$('#dlg');d.innerHTML=`<form method="dialog"><h3>${title}</h3>${fields.map(([k,l,t,v,o])=>`<label>${l}${t=='select'?`<select name="${k}">${o.map(x=>`<option ${x==v?'selected':''}>${x}</option>`).join('')}</select>`:`<input name="${k}" type="${t}" value="${esc(v)}" ${t=='number'?'step="any" min="0" inputmode="decimal"':''} ${k=='note'||k=='p'?'':'required'}>`}</label>`).join('')}<button>${L('Save','محفوظ کریں')}</button>${del?`<button type="button" class="alt red" id="del">${L('Delete','حذف کریں')}</button>`:''}<button type="button" class="alt" onclick="dlg.close()">${L('Cancel','واپس')}</button></form>`;
+d.querySelector('form').onsubmit=ev=>{ev.preventDefault();ok(Object.fromEntries(new FormData(ev.target)));d.close();save();render()};
+if(del)$('#del').onclick=()=>{if(confirm(L('Delete?','حذف کریں؟'))){del();d.close();save();render()}};d.showModal()}
+
+function toast(msg,acts){const t=$('#toast');clearTimeout(tt);t.hidden=false;t.innerHTML=msg+'<div></div>';acts.forEach(([l,f])=>{const b=document.createElement('button');b.textContent=l;b.onclick=()=>{t.hidden=true;f();save();render()};t.lastChild.append(b)});tt=setTimeout(()=>t.hidden=true,7000)}
+function give(id,q,date=today()){const c=db.c.find(c=>c.id==id),e={id:uid(),c:id,t:'d',d:date,q,r:c.r};db.e.push(e);save();render();navigator.vibrate?.(35);
+toast(`✓ ${esc(c.n)}: ${q} ${L('cans','کین')}, ${rs(q*c.r)}`,[[L('Cash received','کیش ملا'),()=>db.e.push({id:uid(),c:id,t:'p',d:date,a:q*e.r,m:'cash',link:e.id})],[L('Pay later','بعد میں'),()=>{}],[L('Undo','واپس'),()=>db.e=db.e.filter(x=>x!=e)]])}
+function empty(id){const e={id:uid(),c:id,t:'r',d:today(),q:1};db.e.push(e);save();render();navigator.vibrate?.(20)}
+
+function cansBox(id){const c=db.c.find(c=>c.id==id),d=$('#dlg');d.innerHTML=`<h3 style="text-align:center">${L('Total Physical Cans','کل کین')}<br><small>${esc(c.n)}</small></h3><div class="row" style="direction:ltr"><button id="cm" style="font-size:30px">−</button><input id="cv" type="number" min="0" inputmode="numeric" value="${c.k||0}" style="text-align:center;font-size:36px;font-weight:800;margin:8px 0 0"><button id="cp" style="font-size:30px">+</button></div><button class="alt" onclick="dlg.close()">${L('Done','ہو گیا')}</button>`;
+const set=n=>{c.k=Math.max(0,Math.round(n)||0);$('#cv').value=c.k;save();navigator.vibrate?.(25)};$('#cm').onclick=()=>set((c.k||0)-1);$('#cp').onclick=()=>set((c.k||0)+1);$('#cv').oninput=e=>{c.k=Math.max(0,Math.round(e.target.value)||0);save()};d.showModal()}
+function custForm(id){const c=db.c.find(c=>c.id==id)||{n:'',r:35,p:''};form(L('Customer','گاہک'),[['n',L('Name','نام'),'text',c.n],['r',L('Price per can','فی کین قیمت'),'number',c.r],['p',L('Phone (optional)','فون (اختیاری)'),'tel',c.p]],v=>{v.r=+v.r;id?Object.assign(c,v):db.c.push({id:uid(),...v})},id&&(()=>{db.c=db.c.filter(x=>x!=c);db.e=db.e.filter(e=>e.c!=id);cur=null}))}
+function payForm(){form(L('Payment','ادائیگی'),[['a',L('Amount','رقم'),'number',Math.max(0,due(cur))||''],['d',L('Date','تاریخ'),'date',today()],['m',L('Type','طریقہ'),'select','cash',['cash','monthly','advance','other']],['note',L('Note','نوٹ'),'text','']],v=>db.e.push({id:uid(),c:cur,t:'p',...v,a:+v.a}))}
+function oldForm(){form(L('Add past delivery','پرانی ڈلیوری'),[['d',L('Date','تاریخ'),'date',today()],['q',L('Cans','کین'),'select',2,[1,2,3,4,5,6,7,8,9,10]]],v=>db.e.push({id:uid(),c:cur,t:'d',d:v.d,q:+v.q,r:db.c.find(c=>c.id==cur).r}))}
+function editE(id){const e=db.e.find(e=>e.id==id),k=e.t=='p'?'a':'q';form(L('Fix entry','اندراج درست کریں'),[['d',L('Date','تاریخ'),'date',e.d],[k,k=='a'?L('Amount','رقم'):L('Cans','کین'),'number',e[k]]],v=>{e.d=v.d;e[k]=+v[k];const p=db.e.find(x=>x.link==id);if(p){p.a=e.q*e.r;p.d=e.d}},()=>db.e=db.e.filter(x=>x!=e&&x.link!=id))}
+function expForm(k,id){const o=db.x.find(x=>x.id==id)||{d:today(),k};k=o.k;const f=[['d',L('Date','تاریخ'),'date',o.d]];
+if(k=='petrol')f.push(['l',L('Litres','لیٹر'),'number',o.l||''],['rt',L('Rate per litre','فی لیٹر ریٹ'),'number',o.rt||[...db.x].reverse().find(x=>x.rt)?.rt||'']);else f.push(['who',k=='salary'?L('Worker name','ملازم کا نام'):L('For what','کس لیے'),'text',o.who||''],['a',L('Amount','رقم'),'number',o.a||'']);
+form(kn(k),f,v=>{const n={id:id||uid(),k,...v};n.a=k=='petrol'?v.l*v.rt:+v.a;id?Object.assign(o,n):db.x.push(n)},id&&(()=>db.x=db.x.filter(x=>x!=o)))}
+const kn=k=>({petrol:L('Petrol','پیٹرول'),salary:L('Salary','تنخواہ'),other:L('Other','دیگر')})[k];
+
+function home(){const t=db.e.filter(e=>e.d==today());let h=hero(L('Cans today','آج کے کین'),sum(t,e=>e.t=='d'?e.q:0),L('Money today','آج کی وصولی'),rs(sum(t,paid)));
+h+=db.c.map(c=>{const n=sum(t,e=>e.c==c.id&&e.t=='d'?e.q:0);return`<div class="card"><div class="row" onclick="cur='${c.id}';render();scrollTo(0,0)"><div><div class="big">${esc(c.n)} ›</div><small>${rs(c.r)} / ${L('can','کین')}</small> ${bal(due(c.id))}</div><div class="big">${n?'✓ '+n:''}</div></div><div class="q">${[1,2,3,4,5].map(q=>btn(q,`give('${c.id}',${q})`)).join('')}</div></div>`}).join('');
+return h+btn('+ '+L('New customer','نیا گاہک'),'custForm()')}
+function detail(){const c=db.c.find(c=>c.id==cur),a=of(cur),held=sum(a,e=>e.t=='d'?e.q:e.t=='r'?-e.q:0);
+return hero(esc(c.n),rs(Math.abs(due(cur))),due(cur)<0?L('Advance','ایڈوانس'):L('Owes','ادھار'),'')+btn('‹ '+L('Back','واپس'),'cur=null;render()','alt')+' '+btn(L('Edit','تبدیلی'),`custForm('${cur}')`,'alt')+(c.p?` <a href="tel:${esc(c.p)}">📞 ${esc(c.p)}</a>`:'')+
+`<div class="card">${line(L('Cans with customer','گاہک کے پاس کین'),held)}${line(L('Total bill','کل بل'),rs(sum(a,bill)))}${line(L('Total paid','کل ادائیگی'),rs(sum(a,paid)))}<div class="q">${[1,2,3,4,5].map(q=>btn(q,`give('${cur}',${q})`)).join('')}</div></div>`+btn(L('Total Physical Cans','کل کین'),`cansBox('${cur}')`,'alt')+' '+btn(L('Payment','ادائیگی'),'payForm()')+' '+btn(L('Past date','پرانی تاریخ'),'oldForm()','alt')+
+`<h3>${L('History (tap to fix)','ریکارڈ (درست کرنے کے لیے دبائیں)')}</h3>`+[...a].sort((x,y)=>y.d.localeCompare(x.d)).map(e=>`<div class="card row" onclick="editE('${e.id}')"><small>${e.d}</small><b>${e.t=='d'?`${e.q} ${L('cans','کین')}, ${rs(bill(e))}`:e.t=='r'?`↩ ${e.q} ${L('empty','خالی')}`:`<span class="grn">${rs(e.a)} ${esc(e.m)} ${esc(e.note||'')}</span>`}</b></div>`).join('')}
+function expenses(){const m=db.x.filter(x=>x.d.startsWith(today().slice(0,7)));return hero(L('Spent this month','اس مہینے کا خرچہ'),rs(sum(m,x=>x.a)),L('Petrol litres','پیٹرول لیٹر'),+sum(m,x=>+x.l||0).toFixed(1))+['petrol','salary','other'].map(k=>btn('+ '+kn(k),`expForm('${k}')`)).join(' ')+'<p></p>'+[...db.x].sort((a,b)=>b.d.localeCompare(a.d)).map(x=>`<div class="card row" onclick="expForm(0,'${x.id}')"><div>${kn(x.k)} ${esc(x.who||(x.l+' L × '+x.rt))}<br><small>${x.d}</small></div><b>${rs(x.a)}</b></div>`).join('')}
+function report(){const p=period=='d'?today():today().slice(0,7),e=db.e.filter(e=>e.d.startsWith(p)),x=db.x.filter(x=>x.d.startsWith(p)),B=sum(e,bill),P=sum(e,paid),X=sum(x,x=>x.a);
+return hero(L('Profit (bill − costs)','منافع (بل − خرچہ)'),rs(B-X),L('Cans','کین'),sum(e,e=>e.t=='d'?e.q:0))+btn(L('Today','آج'),"period='d';render()",period=='d'?'':'alt')+' '+btn(L('This month','یہ مہینہ'),"period='m';render()",period=='m'?'':'alt')+
+`<p></p><div class="card">${line(L('Sales billed','کل بل'),rs(B))}${line(L('Money received','وصولی'),rs(P))}${['petrol','salary','other'].map(k=>line(kn(k),rs(sum(x.filter(x=>x.k==k),x=>x.a)))).join('')}${line(L('Total costs','کل خرچہ'),rs(X))}${line(L('Cash left (received − costs)','بچی رقم'),rs(P-X))}</div><h3>${L('Who owes you','کس سے پیسے لینے ہیں')}</h3>`+db.c.map(c=>[c,due(c.id)]).filter(a=>a[1]>0).sort((a,b)=>b[1]-a[1]).map(([c,d])=>`<div class="card row" onclick="tab=0;cur='${c.id}';render()"><b>${esc(c.n)}</b>${bal(d)}</div>`).join('')}
+
+function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download=`paani-backup-${today()}.json`;a.click()}
+function restore(inp){inp.files[0]?.text().then(t=>{try{const n=JSON.parse(t);if(!['c','e','x','subs'].every(k=>Array.isArray(n[k])))throw 0;if(confirm(L('Replace all current data?','موجودہ ڈیٹا بدل دیں؟'))){db=n;save();render()}}catch{alert(L('Wrong file','غلط فائل'))}})}
+function subscribe(plan,amt){form(`${rs(amt)}: Easypaisa<br>Faizan Ahmed<br>03142795430<br><small>${L('Send money first, then enter TXID','پہلے پیسے بھیجیں، پھر TXID لکھیں')}</small>`,[['tid','TXID','text','']],v=>{db.subs.push({d:today(),plan,amt,tid:v.tid,s:'pending'});setTimeout(sendProof,50)})}
+function sendProof(){const s=db.subs.at(-1),msg=`Paani Khata\nDevice: ${lic.id}\nPlan: ${s.plan} (Rs. ${s.amt})\nTXID: ${s.tid}\nScreenshot attach kar raha hoon.`;form(L('Now send proof','اب ثبوت بھیجیں'),[],()=>location.href='https://wa.me/923100200938?text='+encodeURIComponent(msg));$('#dlg button').textContent='Send Proof via WhatsApp'}
+async function unlock(){try{const [exp,sig]=$('#code').value.replace(/\s/g,'').split('.');const key=await crypto.subtle.importKey('jwk',PUB,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+const ok=await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,Uint8Array.from(atob(sig),c=>c.charCodeAt(0)),new TextEncoder().encode(lic.id+'|'+exp));
+if(!ok||(+exp+1)*864e5<=now())throw 0;lic.exp=(+exp+1)*864e5;lic.plan='Paid';const s=db.subs.at(-1);if(s)s.s='activated';save();render();alert(L('Activated','ایپ کھل گئی'))}catch{alert(L('Code is wrong or expired. Copy the full code again.','کوڈ غلط یا پرانا ہے'))}}
+const subBox=()=>`<div class="card">${line(L('Plan','پلان'),lic.plan)}${line(L('Expires','ختم'),new Date((lic.exp||trialEnd())-1).toLocaleDateString('en-GB'))}${line('Status',active()?'Active':'Expired')}${line('Device ID',lic.id)}</div><div class="card">${btn(L('Monthly Rs. 100 (30 days)','ماہانہ 100 روپے'),"subscribe('Monthly',100)",'alt')} ${btn(L('⭐ Yearly Rs. 1,000 (365 days)','⭐ سالانہ 1000 روپے'),"subscribe('Yearly',1000)")}${db.subs.length?' '+btn(L('Send proof again','ثبوت دوبارہ بھیجیں'),'sendProof()','alt'):''}<input id="code" placeholder="${L('Paste unlock code','کوڈ یہاں پیسٹ کریں')}">${btn(L('Unlock','کھولیں'),'unlock()')}</div>`;
+function askPin(){form(db.pin?'PIN':L('Create a 4 digit PIN','4 ہندسوں کا PIN بنائیں'),[['pin','PIN','password','']],v=>{if(!db.pin&&/^\d{4}$/.test(v.pin))db.pin=v.pin;if(v.pin===db.pin)open=true;else alert(L('Wrong PIN','غلط PIN'))})}
+function admin(){const lang=btn(db.lang=='ur'?'English':'اردو',"db.lang=db.lang=='ur'?'en':'ur';save();render()",'alt');if(!open)return hero(L('Admin','ایڈمن'),'🔒','','')+btn(L('Enter PIN','PIN ڈالیں'),'askPin()')+' '+lang;
+const B=sum(db.e,bill),P=sum(db.e,paid),X=sum(db.x,x=>x.a);return hero(L('Total profit','کل منافع'),rs(B-X),L('Cash on hand','ہاتھ میں رقم'),rs(P-X))+`<div class="card">${line(L('Total revenue','کل آمدنی'),rs(B))}${line(L('Total costs','کل خرچہ'),rs(X))}</div>`+btn(L('Change PIN','PIN بدلیں'),"form('PIN',[['pin','New 4 digit PIN','password','']],v=>/^\\d{4}$/.test(v.pin)?db.pin=v.pin:alert('4 digits'))",'alt')+' '+lang+' '+btn(L('Backup','بیک اپ'),'backup()')+`<label>${L('Restore backup','بیک اپ واپس لائیں')}<input type="file" accept=".json" onchange="restore(this)"></label>`+subBox()+db.subs.map(s=>`<div class="card">${line(s.d+' '+s.plan,rs(s.amt))}<small>TXID ${esc(s.tid)} (${s.s})</small></div>`).join('')}
+function render(){document.documentElement.dir=db.lang=='ur'?'rtl':'ltr';const ok=active();$('#nav').hidden=!ok;
+$('#m').innerHTML=!ok?hero(L('Subscription ended','سبسکرپشن ختم'),'🔒','','')+subBox()+btn(L('Backup my data','میرا ڈیٹا محفوظ کریں'),'backup()','alt'):tab==0?(cur?detail():home()):[expenses,report,admin][tab-1]();
+$('#nav').innerHTML=[L('Delivery','ڈلیوری'),L('Costs','خرچہ'),L('Report','رپورٹ'),L('Admin','ایڈمن')].map((n,i)=>btn(n,`tab=${i};cur=null;open=false;render()`,i==tab?'on':'')).join('')}
+lic.seen=now();save();render();document.onvisibilitychange=()=>{lic.seen=now();save();render()};
+navigator.storage?.persist?.();if('serviceWorker'in navigator&&location.protocol!='file:')navigator.serviceWorker.register('sw.js');
+</script></body></html>
